@@ -58,7 +58,7 @@ from ...core.hexutil import format_hex, to_ascii
 from ...core.models import DeviceOperation, MatchMode, PayloadFormat
 from ...core.reporting import collect_session_data, render_csv, render_html, render_markdown
 from ...core.services import WorkflowError
-from ..server_controls import ServerBar, ServerControls, connect_addresses
+from ..server_controls import TRANSPORT_NAMES, ServerControls, connect_addresses, describe
 from ..styles import theme
 from ..widgets.common import PageHeader, configure_table, section_label, show_error
 from ..widgets.table_editor import TableEditor
@@ -95,10 +95,10 @@ def _hint_label(text: str) -> QLabel:
 # =============================================================================
 class ServerStep(QWidget):
     def __init__(self, ctx: AppContext, parent: QWidget | None = None) -> None:
-        """Build the server bar (state, settings, Configure, Start/Stop) and the connect hint.
+        """Show the server settings in detail, the settings actions and where devices connect.
 
-        The same controls are in the toolbar at the top of the window and in
-        the Server menu, so the server can also be started from any page.
+        Starting and stopping is done in the server bar at the top of the window
+        (on every page), so this step does not repeat that button.
 
         Args:
             ctx: Application context.
@@ -109,41 +109,48 @@ class ServerStep(QWidget):
         self.wf = ctx.workflow
         self.controls = ServerControls(ctx, self)
         layout = QVBoxLayout(self)
-        layout.addWidget(_hint_label("Start the server your devices connect to. The database (step 2) can only "
-                                     "be chosen once it runs. Configure… sets the transport, address, port and "
-                                     "framing; settings can also come from a YAML file."))
-        card = QFrame()
-        card.setObjectName("Card")
-        card_layout = QVBoxLayout(card)
-        card_layout.setContentsMargins(0, 0, 0, 0)
-        self.bar = ServerBar(self.controls)
-        card_layout.addWidget(self.bar)
-        layout.addWidget(card)
+        layout.addWidget(_hint_label("Set up the server your devices connect to, then press ▶ Start server in "
+                                     "the server bar at the top of the window. The database (step 2) can only be "
+                                     "chosen once the server runs."))
+        box = QGroupBox("Server settings")
+        grid = QGridLayout(box)
+        self.fields: dict[str, QLabel] = {}
+        for i, (key, title) in enumerate((("transport", "Transport"), ("host", "Bind address"),
+                                          ("port", "Port"), ("framing", "Message framing"))):
+            name = QLabel(title)
+            name.setObjectName("Dim")
+            value = QLabel("-")
+            value.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+            grid.addWidget(name, i, 0)
+            grid.addWidget(value, i, 1)
+            self.fields[key] = value
+        grid.setColumnStretch(1, 1)
         row = QHBoxLayout()
+        self.configure_button = QPushButton("Configure…")
+        self.configure_button.clicked.connect(lambda: self.controls.configure())
         self.load_button = QPushButton("Load YAML…")
         self.load_button.clicked.connect(lambda: self.controls.load_yaml())
         self.save_button = QPushButton("Save as YAML…")
         self.save_button.clicked.connect(lambda: self.controls.save_yaml())
-        row.addWidget(self.load_button)
-        row.addWidget(self.save_button)
+        for button in (self.configure_button, self.load_button, self.save_button):
+            row.addWidget(button)
         row.addStretch(1)
-        layout.addLayout(row)
+        grid.addLayout(row, 4, 0, 1, 2)
+        layout.addWidget(box)
+        self.summary = QLabel("")  # one-line summary, e.g. "TCP server · 0.0.0.0:5000 · raw"
+        self.summary.hide()
         self.connect_hint = QLabel("")
         self.connect_hint.setWordWrap(True)
         self.connect_hint.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         layout.addWidget(self.connect_hint)
         layout.addStretch(1)
-        # Follow the server state, which also changes from the toolbar, the menu or errors.
+        # Follow the server state, which changes from the server bar, the menu or errors; settings
+        # changes re-announce it too.
         self.wf.server_state_changed.connect(lambda _s: self.refresh())
         self.refresh()
 
-    @property
-    def summary(self) -> QLabel:
-        """The label showing the configured settings."""
-        return self.bar.summary
-
     def start_server(self) -> None:
-        """Start or restart the server with the configured settings."""
+        """Start or restart the server with the configured settings (as the server bar does)."""
         self.controls.start()
         self.refresh()
 
@@ -162,15 +169,28 @@ class ServerStep(QWidget):
         self.refresh()
 
     def refresh(self) -> None:
-        """Update the bar and the line telling where devices should connect."""
-        self.bar.refresh()
-        if self.wf.server_running:
+        """Show the configured settings and where devices should connect."""
+        s = self.controls.settings
+        self.summary.setText(describe(s))
+        self.fields["transport"].setText(TRANSPORT_NAMES.get(s.transport, s.transport))
+        self.fields["host"].setText(f"{s.host}  (all network interfaces)" if s.host in ("0.0.0.0", "") else s.host)
+        self.fields["port"].setText(str(s.port))
+        if s.transport == "udp_server":
+            framing = "none: one datagram is one message"
+        else:
+            framing = ", ".join(f"{k}={v}" for k, v in s.framing.items() if k != "type")
+            framing = f"{s.framing.get('type', 'raw')}" + (f"  ({framing})" if framing else "")
+        self.fields["framing"].setText(framing)
+        running = self.wf.server_running
+        # Settings are applied on (re)start; while running, Configure offers a restart.
+        if running:
             address = self.wf.server_address()
             self.connect_hint.setText(f"✓ Listening on {address}. Point your devices at: "
                                       f"{connect_addresses(address)}. Continue with step 2.")
             self.connect_hint.setStyleSheet(f"color: {theme.OK};")
         else:
-            self.connect_hint.setText("Start the server to continue.")
+            self.connect_hint.setText("Server stopped. Press ▶ Start server in the server bar at the top "
+                                      "of the window to continue.")
             self.connect_hint.setStyleSheet(f"color: {theme.TEXT_DIM};")
 
 

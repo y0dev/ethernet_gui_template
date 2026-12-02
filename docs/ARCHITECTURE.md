@@ -198,13 +198,15 @@ See `docs/PORTING_GUIDE.md` for the per-module procedure.
   invalid values stop startup with a clear message.
 * Logging uses Python's `logging` module: `log = logging.getLogger(__name__)`,
   then `log.info("msg", extra={"context": {...}})`. Sinks: console, a rotating
-  plain-text file `data/logs/workbench.log` (5 MB × 5 copies; one line per
-  record with `| key=value` context, tracebacks below), the
-  `application_logs` table, and the GUI (Application Logs page and
-  Diagnostics dock). **Help > About > Open Log Folder** opens the folder.
+  plain-text file `data/logs/workbench.log` (5 MB × 5 copies; one
+  `[LEVEL] message` line per record with `key=value` context after it,
+  tracebacks below), the `application_logs` table (which also keeps the time
+  and logger name), and the GUI (Application Logs page and Diagnostics dock,
+  same line format). **Help > About > Open Log Folder** opens the folder.
 
   ```text
-  2026-12-02 09:04:33.009 INFO    app.core.services.workflow_service: workflow server listening | address=0.0.0.0:5000 transport=tcp_server
+  [INFO] database ready  path=data/workbench.db schema_version=3
+  [INFO] workflow server listening  address=0.0.0.0:5000 transport=tcp_server
   ```
 
 ## 10. Cross-platform notes

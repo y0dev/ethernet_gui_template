@@ -435,11 +435,13 @@ def test_server_toolbar_starts_and_stops(qtbot, make_window, monkeypatch):
     assert bar.pill.text() == "● Listening" and f"127.0.0.1:{port}" in bar.hint.text()
     assert "Stop server" in bar.toggle_button.text() and bar.toggle_button.objectName() == "Danger"
     assert controls.stop_action.isEnabled() and controls.start_action.text() == "Restart server"
-    # the workflow's step 1 has its own bar that follows the same server
-    step_bar = win.pages_by_key["workflow"].server_step.bar
-    assert step_bar.pill.text() == "● Listening"
-    step_bar.toggle_button.click()
+    # step 1 of the workflow shows the details and where to connect, without a second Start button
+    step = win.pages_by_key["workflow"].server_step
+    assert not hasattr(step, "bar") and step.fields["port"].text() == str(port)
+    assert "Listening" in step.connect_hint.text()
+    bar.toggle_button.click()
     assert not win.ctx.workflow.server_running
+    assert "Start server" in step.connect_hint.text()
     assert bar.pill.text() == "● Disconnected" and "Start server" in bar.toggle_button.text()
 
 
@@ -478,7 +480,7 @@ def test_server_dialog_and_yaml_actions(qtbot, make_window, tmp_path, monkeypatc
     step.controls.apply(ServerSettings("tcp_server", "127.0.0.1", 6300))
     assert "127.0.0.1:6300" in win.server_controls.bar.summary.text()
     win.server_controls.apply(ServerSettings("tcp_server", "127.0.0.1", 6400))
-    assert "127.0.0.1:6400" in step.bar.summary.text()
+    assert step.fields["port"].text() == "6400" and step.fields["host"].text() == "127.0.0.1"
 
 
 def test_help_how_to_opens_every_guide(qtbot, make_window):

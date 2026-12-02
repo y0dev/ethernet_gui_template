@@ -6,16 +6,19 @@ Use a module logger and pass extra data as ``context``::
     log.info("device connected", extra={"context": {"peer": "10.0.0.5:4100"}})
 
 Sinks:
-* a rotating plain-text log file, ``<log_dir>/workbench.log`` (one line per
-  record, ``key=value`` context, tracebacks below the line)
+* a rotating plain-text log file, ``<log_dir>/workbench.log``: one
+  ``[LEVEL] message`` line per record, ``key=value`` context after the
+  message, tracebacks below the line
 * the console, same format
-* ``application_logs`` table (optional)
+* ``application_logs`` table (optional; it keeps the time and logger name)
 * a Qt signal for the Application Logs page (queued, so logging from worker
   threads is safe)
 
-Example line::
+Example lines::
 
-    2026-12-02 08:36:01.289 INFO    app.core.services.workflow_service: device connected | peer=10.0.0.5:4100
+    [INFO] database ready  path=data/workbench.db schema_version=3
+    [INFO] workflow server listening  address=0.0.0.0:5000 transport=tcp_server
+    [WARNING] protocol not loaded: bad.json
 """
 
 from __future__ import annotations
@@ -29,8 +32,7 @@ from typing import Any
 
 #: name of the log file in the log directory; rotated copies are .log.1 … .log.5
 LOG_FILE_NAME = "workbench.log"
-LOG_FORMAT = "%(asctime)s.%(msecs)03d %(levelname)-7s %(name)s: %(message)s"
-DATE_FORMAT = "%Y-%m-%d %H:%M:%S"
+LOG_FORMAT = "[%(levelname)s] %(message)s"
 
 from PySide6.QtCore import QObject, Signal
 
@@ -82,11 +84,11 @@ def format_context(context: dict[str, Any]) -> str:
 
 
 class TextFormatter(logging.Formatter):
-    """Readable one-line records: time, level, logger, message, then ``| key=value`` context."""
+    """Readable one-line records: ``[LEVEL] message  key=value …``."""
 
     def __init__(self) -> None:
-        """Use :data:`LOG_FORMAT` with millisecond timestamps."""
-        super().__init__(LOG_FORMAT, DATE_FORMAT)
+        """Use :data:`LOG_FORMAT`."""
+        super().__init__(LOG_FORMAT)
 
     def format(self, record: logging.LogRecord) -> str:
         """Format a record; the traceback, if any, follows on the next lines.
@@ -100,7 +102,7 @@ class TextFormatter(logging.Formatter):
         context = getattr(record, "context", None)
         saved = record.msg, record.args
         if context:
-            record.msg, record.args = f"{record.getMessage()} | {format_context(context)}", ()
+            record.msg, record.args = f"{record.getMessage()}  {format_context(context)}", ()
         try:
             return super().format(record)
         finally:
