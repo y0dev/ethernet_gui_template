@@ -110,8 +110,11 @@ class WorkflowService(QObject):
         self.server_id: int | None = None
         self.devices: dict[str, ConnectedDevice] = {}
         self.database_confirmed = False
+        #: session this workflow started; other recordings (e.g. the Packet Monitor's) are not ours
+        self._session_id: int | None = None
         connections.packet.connect(self._on_packet)
         connections.state_changed.connect(self._on_state_changed)
+        capture.recording_changed.connect(self._on_recording_changed)
 
     # ------------------------------------------------------------------
     # Step 1: server
@@ -226,8 +229,22 @@ class WorkflowService(QObject):
             "devices": counts["devices"] if counts else 0,
         }
 
+    def _require_server(self) -> None:
+        """Refuse database changes until the server (step 1) runs.
+
+        Raises:
+            WorkflowError: If the server is not running.
+        """
+        if not self.server_running:
+            raise WorkflowError("start the server first (step 1), then choose the database")
+
     def use_current_database(self) -> None:
-        """Confirm the already-open database for this workflow and remember it."""
+        """Confirm the already-open database for this workflow and remember it.
+
+        Raises:
+            WorkflowError: If the server is not running.
+        """
+        self._require_server()
         self.database_confirmed = True
         self.config.remember_database(str(self.db.path))
         self._persist_config()
@@ -244,9 +261,10 @@ class WorkflowService(QObject):
             make_default: Also make it the database opened at start-up.
 
         Raises:
-            WorkflowError: If a session is being recorded, the extension is
-                wrong, or the file cannot be migrated.
+            WorkflowError: If the server is not running, a session is being
+                recorded, the extension is wrong, or the file cannot be migrated.
         """
+        self._require_server()
         if self.capture.session_id is not None:
             raise WorkflowError("finish the current session before switching databases")
         path = Path(path).expanduser().resolve()
@@ -276,8 +294,13 @@ class WorkflowService(QObject):
     # ------------------------------------------------------------------
     @property
     def session_id(self) -> int | None:
-        """Id of the session being recorded, or None."""
-        return self.capture.session_id
+        """Id of the workflow session being recorded, or None.
+
+        A recording started elsewhere (the Packet Monitor's Record button) is
+        not a workflow session: it has no device rows, so operations must not
+        be recorded into it.
+        """
+        return self._session_id
 
     def start_session(self, name: str) -> int:
         """Start recording a session and register the devices already connected.
@@ -303,7 +326,10 @@ class WorkflowService(QObject):
             "framing": server.framing if server else {},
             "database": str(self.db.path),
         }
+        # start_recording stops any recording in progress first; if that was our
+        # own session, _on_recording_changed closes it out before we replace it.
         session_id = self.capture.start_recording(name or "Device session", config)
+        self._session_id = session_id
         now = time.time()
         for device in self.devices.values():
             if device.connected:
@@ -318,18 +344,42 @@ class WorkflowService(QObject):
         Returns:
             The id of the session that ended, or None if none was running.
         """
-        session_id = self.capture.session_id
+        session_id = self._session_id
         if session_id is None:
             return None
+        self._close_session()
+        if self.capture.session_id == session_id:
+            self.capture.stop_recording()
+        log.info("workflow session ended", extra={"context": {"session_id": session_id}})
+        self.session_changed.emit(None)
+        return session_id
+
+    def _close_session(self) -> None:
+        """Cancel queued operations and finalise device rows of our session."""
+        self._session_id = None
         if self.server_id is not None:
             self.runner.cancel(self.server_id)
         for device in self.devices.values():
             self._update_device_row(device, final=True)
             device.row_id = None
-        self.capture.stop_recording()
-        log.info("workflow session ended", extra={"context": {"session_id": session_id}})
+
+    def _on_recording_changed(self, recording_id: int | None) -> None:
+        """Close the workflow session if its recording was stopped or replaced elsewhere.
+
+        The Packet Monitor's Record button drives :class:`CaptureService`
+        directly, so stopping it there (or starting another recording, which
+        stops ours first) must still finish the session properly.
+
+        Args:
+            recording_id: Id of the recording now in progress, or None.
+        """
+        session_id = self._session_id
+        if session_id is None or recording_id == session_id:
+            return
+        self._close_session()
+        log.warning("workflow session ended outside the workflow",
+                    extra={"context": {"session_id": session_id}})
         self.session_changed.emit(None)
-        return session_id
 
     def connected_devices(self) -> list[ConnectedDevice]:
         """List the devices that are currently connected.

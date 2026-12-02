@@ -161,8 +161,8 @@ The first page of the application walks through a device session:
 
 | Step | What you do | Stored |
 |---|---|---|
-| **1 Server** | Choose TCP or UDP, bind IP (`0.0.0.0` = all interfaces), port and TCP message framing, then *Start server*. Devices connect to it. | last IP/port/framing in `data/config.json` |
-| **2 Database** | *Use this database*, *Open existing…* or *Create new…* (e.g. one file per test campaign). Recent files are listed. | `recent_databases`, optional default |
+| **1 Server** | *Configure…* (also **Server > Configure…**) sets TCP or UDP, bind IP (`0.0.0.0` = all interfaces), port and TCP message framing, or loads them from a YAML file. *Start server* / *Stop server* is on this step and in the server bar at the top of the window (on every page). Devices connect to it. | last IP/port/framing in `data/config.json`; shared settings in a YAML file (`project.json → server_config`) |
+| **2 Database** | Once the server runs: *Use this database*, *Open existing…* or *Create new…* (e.g. one file per test campaign). Recent files are listed. A database cannot be chosen while the server is stopped. | `recent_databases`, optional default |
 | **3 Devices** | Watch devices connect, name them (optionally saving to the Device Manager), and *Start session*. Everything sent/received is recorded from here on. | `sessions`, `session_devices`, `packets` |
 | **4 Operations** | Tick target devices, pick operations from the menu (grouped by category) and run them; several selected operations run in order on each device. Right-click a device in step 3 for the same menu. Custom one-off messages are recorded too. | `device_operations`, `operation_results` |
 | **5 Report** | Preview the report for the current or any past session, *Finish session*, and save HTML / Markdown / results CSV (to `data/reports/` or anywhere). | report files |
@@ -182,7 +182,8 @@ No device protocol is built in.
 
 ```bash
 python main.py
-#  1 Server:   127.0.0.1, port 5000, framing "Delimiter" 0a -> Start server
+#  1 Server:   Server > Configure…: 127.0.0.1, port 5000, framing "Delimiter" 0a
+#              -> Start server (toolbar at the top)
 #  2 Database: Use this database (or Create new…)
 python tools/device_simulator.py --port 5000 --count 3      # in a second terminal
 #  3 Devices:  three SIM devices appear -> Start session

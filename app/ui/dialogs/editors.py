@@ -173,6 +173,22 @@ class FramingEditor(QWidget):
         layout.addWidget(self.kind)
         layout.addWidget(self.stack)
 
+    def set_framing(self, framing: dict) -> None:
+        """Show another framing configuration.
+
+        Args:
+            framing: Configuration as for ``create_framer``.
+        """
+        self.delimiter.setText(str(framing.get("delimiter_hex", "0d0a")))
+        self.delim_max.setValue(int(framing.get("max_frame_length", 65536)))
+        self.fixed_len.setValue(int(framing.get("length", 16)))
+        self.len_size.setCurrentIndex(max(0, self.len_size.findData(int(framing.get("length_size", 2)))))
+        self.len_order.setCurrentIndex(max(0, self.len_order.findData(framing.get("byte_order", "big"))))
+        self.len_offset.setValue(int(framing.get("length_offset", 0)))
+        self.len_adjust.setValue(int(framing.get("length_adjust", 0)))
+        self.lp_max.setValue(int(framing.get("max_frame_length", 65536)))
+        self.kind.setCurrentIndex(max(0, self.kind.findData(framing.get("type", "raw"))))
+
     def framing_config(self) -> dict:
         """Return the framing configuration currently entered.
 

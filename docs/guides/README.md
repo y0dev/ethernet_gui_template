@@ -1,7 +1,8 @@
 # Guides: making the workbench yours
 
 Step-by-step guides for the changes most projects make. Each one says which
-files to change, shows working code, and ends with what to check.
+files to change, shows working code, and ends with what to check. In the
+app, **Help > How to** opens them.
 
 | I want to… | Guide |
 |---|---|
@@ -10,6 +11,8 @@ files to change, shows working code, and ends with what to check.
 | Build a page of my own (layout, services, widgets, renaming, removing) | [Build your own page](custom-page.md) |
 | Run Python functions on my devices from a numbered menu | [Menu hooks](menu-hooks.md) |
 | Choose another layout for that menu (console, buttons, form, sequence) | [Pick a layout](menu-templates.md) |
+| Put functions from a DLL / shared library on that menu | [DLL hooks](dll-hooks.md) |
+| Share the server settings (IP, port, framing) as a YAML file | [Server settings](device-operations.md#server-settings-and-yaml) |
 | Put my device's commands in the Session Workflow menu | [Set up operations for your device](device-operations.md) |
 | See my frames as named fields in the Packet Monitor | [Decode your device's frames](protocol-decoder.md) |
 | Package the app as an `.exe` that runs without Python | [Build a standalone executable](build-executable.md) |
@@ -25,6 +28,8 @@ files to change, shows working code, and ends with what to check.
 | Name, icon, pages, plugins, colours | `project.json` | yes |
 | Your pages and start-up code | `plugins/*.py` | yes |
 | Your SQL queries | `sql/*.sql` | yes |
+| DLL spec files and their libraries | `hooks/` | yes |
+| Shared server settings | `server.yaml` (`project.json → server_config`) | yes |
 | Your tables | `app/core/database/schema/NNNN_*.sql` | yes |
 | Your command sets | `resources/command_sets/*.json` | yes |
 | Defaults for new machines | `resources/default_config.json` | yes |
