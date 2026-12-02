@@ -84,7 +84,7 @@ bundles every module they import. So:
 * `dist/<name>/` contains the executable and the folders listed above.
 * On a machine without Python, the program starts and shows your pages.
 * If it does not start, build with `--console` and read the error in the
-  console window, or the log in `data/logs/`.
+  console window, or the log file `data/logs/workbench.log`.
 
 PyInstaller builds for the system it runs on: build on Windows for Windows,
 on Linux for Linux.

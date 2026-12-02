@@ -124,7 +124,14 @@ QPushButton:pressed {{ background: {ACCENT_DIM}; }}
 QPushButton:disabled {{ color: {TEXT_DIM}; border-color: {BG_RAISED}; }}
 QPushButton#Primary {{ background: {ACCENT}; border-color: {ACCENT}; color: white; }}
 QPushButton#Primary:hover {{ background: #5a9dff; }}
+QPushButton#Primary:disabled {{ background: {BG_RAISED}; border-color: {BORDER}; color: {TEXT_DIM}; }}
 QPushButton#Danger {{ border-color: {ERROR}; color: {ERROR}; }}
+QPushButton#Danger:hover {{ background: {ERROR}; color: white; }}
+
+QToolBar#ServerToolbar {{ background: {BG_ALT}; border-bottom: 1px solid {BORDER}; padding: 0; spacing: 0; }}
+QFrame#ServerBar {{ background: {BG_ALT}; }}
+QFrame#ServerBar QLabel {{ background: transparent; }}
+QFrame#Card QFrame#ServerBar {{ background: transparent; }}
 QPushButton:checked {{ background: {ACCENT_DIM}; border-color: {ACCENT}; }}
 
 QLineEdit, QSpinBox, QDoubleSpinBox, QComboBox, QPlainTextEdit, QTextEdit {{

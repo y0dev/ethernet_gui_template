@@ -50,6 +50,11 @@ if str(ROOT) not in sys.path:
 
 from app.project import ProjectProfile, load_project, project_path  # noqa: E402
 
+
+def is_spec(entry: str) -> bool:
+    """Report whether a ``menu_hooks`` entry is a DLL spec file (see app/core/services/dll_hooks.py)."""
+    return entry.lower().endswith((".yaml", ".yml", ".json"))
+
 BUILD_DIR = ROOT / "build" / "pyinstaller"
 DIST_DIR = ROOT / "dist"
 
@@ -159,7 +164,21 @@ def source_modules(profile: ProjectProfile) -> list[str]:
         workflow step 4 (``"module:Class"``).
     """
     step4 = profile.workflow_operations.partition(":")[0] if ":" in profile.workflow_operations else ""
-    return [*profile.plugins, *profile.menu_hooks, *([step4] if step4 else [])]
+    hooks = [h for h in profile.menu_hooks if not is_spec(h)]  # DLL spec files are not modules
+    return [*profile.plugins, *hooks, *([step4] if step4 else [])]
+
+
+def project_data_files(profile: ProjectProfile) -> list[Path]:
+    """List the non-module files the profile names: DLL spec files and the server YAML.
+
+    Args:
+        profile: Project profile.
+
+    Returns:
+        Relative paths (absolute ones are left where they are).
+    """
+    names = [h for h in profile.menu_hooks if is_spec(h)] + ([profile.server_config] if profile.server_config else [])
+    return [Path(n) for n in names if not Path(n).expanduser().is_absolute()]
 
 
 def plugin_imports(profile: ProjectProfile) -> list[str]:
@@ -261,11 +280,18 @@ def copy_project_files(profile: ProjectProfile, profile_file: Path, out: Path) -
     if profile_file.is_file():
         shutil.copy2(profile_file, out / "project.json")
     copy_dir(Path("resources"))
+    copy_dir(Path("docs"))  # Help > How to reads docs/guides
     for name in source_modules(profile):
         copy_dir(Path(name.split(".")[0]))
     for value in profile.sql_dirs:
         if not Path(value).expanduser().is_absolute():
             copy_dir(Path(value))
+    # DLL spec files ship with their whole folder, so the DLL next to the spec comes along.
+    for relative in project_data_files(profile):
+        if len(relative.parts) > 1:
+            copy_dir(Path(relative.parts[0]))
+        elif (ROOT / relative).is_file():
+            shutil.copy2(ROOT / relative, out / relative)
     icon = Path(profile.icon) if profile.icon else None
     if icon is not None and not icon.is_absolute() and (ROOT / icon).is_file():
         (out / icon).parent.mkdir(parents=True, exist_ok=True)

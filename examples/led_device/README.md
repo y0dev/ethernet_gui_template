@@ -62,14 +62,15 @@ the reply CRC.
 ## Try it
 
 1. Start the workbench (`python main.py`) and open **Session Workflow**.
-2. **Server:** TCP server, `127.0.0.1` (or `0.0.0.0`), port `5000`. Under
-   *Message framing*, choose **Length prefixed** with:
+2. **Server:** open **Server > Configure…** and choose TCP server,
+   `127.0.0.1` (or `0.0.0.0`), port `5000`. Under *Message framing*, choose
+   **Length prefixed** with:
    * field size **1 byte**
    * **big endian**
    * offset **0**
    * length adjust **1** (the uncounted CRC byte after the data)
 
-   Then click **Start server**.
+   Click OK, then **Start server** in the toolbar at the top of the window.
 3. **Database:** **Use this database**, or **Create new…** for a separate test
    campaign. **View contents…** opens a read-only browser of every table in
    it (sessions, devices, results); keep it open and press Refresh to watch

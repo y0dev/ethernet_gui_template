@@ -404,3 +404,166 @@ def test_unloadable_step_4_falls_back_to_the_operations_step(qtbot, ctx):
 
     ctx.workflow_operations = "no_such_module:Page"
     assert isinstance(operations_step_for(ctx), OperationsStep)
+
+
+# -- DLL hooks ---------------------------------------------------------------
+def _fake_library():
+    """A stand-in for a DLL: real ctypes C function pointers backed by Python.
+
+    Returns:
+        An object whose attributes are the "exported" functions.
+    """
+    import ctypes
+    import types
+
+    buf = ctypes.POINTER(ctypes.c_uint8)
+
+    @ctypes.CFUNCTYPE(ctypes.c_int)
+    def lib_version():
+        return 7
+
+    @ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_int)
+    def self_test(level):
+        return 0 if level < 3 else 5
+
+    @ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_char_p, buf, ctypes.c_int)
+    def build_command(text, out, size):
+        data = text.upper()
+        if len(data) > size:
+            return -2
+        for i, b in enumerate(data):
+            out[i] = b
+        return len(data)
+
+    @ctypes.CFUNCTYPE(ctypes.c_int, buf, ctypes.c_int)
+    def check_pong(data, length):
+        return 0 if bytes(data[:length]).startswith(b"PONG") else 9
+
+    return types.SimpleNamespace(_name="fake_tools.dll", lib_version=lib_version, self_test=self_test,
+                                 build_command=build_command, check_pong=check_pong)
+
+
+SPEC = """
+dll: fake_tools.dll
+category: Tools
+options:
+  - title: Library version
+    function: lib_version
+  - title: Self test
+    function: self_test
+    params: [{name: level, type: int, default: 1, min: 0, max: 3}]
+    expect_return: 0
+  - title: Send command
+    function: build_command
+    params: [{name: text, type: str, default: ping}]
+    send: true
+    buffer_size: 16
+    expect: PONG
+    reply_function: check_pong
+"""
+
+
+@pytest.fixture
+def fake_dll(tmp_path, monkeypatch):
+    """Write a DLL spec file whose library is the fake one.
+
+    Returns:
+        The spec file path.
+    """
+    from app.core.services import dll_hooks
+
+    library = _fake_library()
+    monkeypatch.setattr(dll_hooks, "load_dll", lambda path, convention="cdecl": library)
+    spec = tmp_path / "tools.yaml"
+    spec.write_text(SPEC, encoding="utf-8")
+    return spec
+
+
+class _Dev:
+    """Minimal device for calling options that send nothing."""
+
+    def __init__(self):
+        self.lines = []
+
+    def log(self, text):
+        self.lines.append(text)
+
+    def fail(self, reason):
+        from app.core.services.menu_hooks import HookStop
+        raise HookStop(reason)
+
+
+def test_dll_spec_becomes_menu_options(fake_dll):
+    """A spec file listed in menu_hooks turns each DLL function into a menu option."""
+    from app.core.services.menu_hooks import HookStop
+
+    options, problems = load_hook_modules([str(fake_dll)])
+    assert problems == []
+    assert [(o.title, o.category) for o in options] == [
+        ("Library version", "Tools"), ("Self test", "Tools"), ("Send command", "Tools")]
+    version, self_test, send = options
+    assert [p.name for p in self_test.params] == ["level"] and self_test.params[0].maximum == 3
+    assert send.params[0].value_type is str
+    dev = _Dev()
+    version.func(dev)
+    assert dev.lines == ["lib_version() returned 7"]
+    self_test.func(dev, level=1)
+    with pytest.raises(HookStop, match="returned 5, expected 0"):
+        self_test.func(dev, level=3)
+
+
+def test_dll_spec_problems_are_reported(tmp_path, fake_dll):
+    """A broken spec is reported as a problem instead of stopping the other hooks."""
+    bad = tmp_path / "bad.yaml"
+    bad.write_text("dll: fake_tools.dll\noptions:\n  - {title: X, function: missing}\n", encoding="utf-8")
+    typo = tmp_path / "typo.yaml"
+    typo.write_text("dll: fake_tools.dll\noptions:\n  - {function: lib_version, retruns: int}\n", encoding="utf-8")
+    options, problems = load_hook_modules([str(bad), str(typo), str(fake_dll)])
+    assert len(options) == 3
+    assert "no exported function 'missing'" in problems[0] and "retruns" in problems[1]
+
+
+def test_dll_option_builds_and_checks_frames_on_device(qtbot, ctx, session, fake_dll):
+    """A send option lets the DLL build the frame, sends it, and lets the DLL judge the reply."""
+    peers = session(LINE, device_simulator.run_tcp_device, count=1)
+    send = load_hook_modules([str(fake_dll)])[0][2]
+    state, lines = run_hook(qtbot, ctx, send, peers[0], text="ping")
+    assert state == "done", lines
+    assert any("PASSED" in text and "PONG" in text for _, text in lines)
+    assert any("check_pong() accepted the reply" in text for _, text in lines)
+    state, lines = run_hook(qtbot, ctx, send, peers[0], text="version?")
+    assert state == "failed"                      # the simulator does not answer PONG
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="uses the Windows C runtime DLL")
+def test_real_dll_call(tmp_path):
+    """A real DLL is loaded and called through a spec file (the C runtime's abs())."""
+    import os
+
+    from app.core.services.dll_hooks import load_spec
+
+    crt = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / "msvcrt.dll"
+    spec = tmp_path / "crt.yaml"
+    spec.write_text(f"dll: '{crt.as_posix()}'\noptions:\n"
+                    "  - {title: Absolute, function: abs, params: [{name: value, type: int}], returns: int}\n",
+                    encoding="utf-8")
+    (option,) = load_spec(str(spec))
+    dev = _Dev()
+    option.func(dev, value=-42)
+    assert dev.lines == ["abs() returned 42"]
+
+def test_example_spec_is_valid(monkeypatch):
+    """examples/dll_hook/demo_tools.yaml parses against stand-ins for every function it names."""
+    import ctypes
+    import types
+
+    from app.core.services import dll_hooks
+
+    names = ["dt_version", "dt_c_to_f", "dt_build_led", "dt_build_command", "dt_check_reply"]
+    stub = ctypes.CFUNCTYPE(ctypes.c_int)(lambda: 0)
+    monkeypatch.setattr(dll_hooks, "load_dll", lambda path, convention="cdecl": types.SimpleNamespace(
+        **{n: ctypes.CFUNCTYPE(ctypes.c_int)(lambda: 0) for n in names}, keep=stub))
+    options = dll_hooks.load_spec("examples/dll_hook/demo_tools.yaml", ROOT)
+    assert [o.title for o in options] == ["DLL version", "Celsius to Fahrenheit", "LED (frame built by DLL)",
+                                          "Command (checked by DLL)"]
+    assert {o.category for o in options} == {"Demo DLL"}

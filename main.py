@@ -27,6 +27,7 @@ if str(ROOT) not in sys.path:  # so plugins/ can be imported as "plugins.<name>"
 
 from app.context import AppContext  # noqa: E402
 from app.core.config import ConfigError, config_path, load_config  # noqa: E402
+from app.core.server_settings import ServerSettingsError, load_server_settings  # noqa: E402
 from app.project import ProjectError, ProjectProfile, load_project, project_path  # noqa: E402
 from app.ui.main_window import MainWindow  # noqa: E402
 from app.ui.registry import PageRegistry  # noqa: E402
@@ -125,6 +126,12 @@ def main(argv: list[str] | None = None) -> int:
     ctx.workflow_operations = profile.workflow_operations
     registry = PageRegistry()
     problems = registry.load_plugins(profile.plugins)
+    server_file = profile.server_config_path()
+    if server_file is not None:  # project.json -> server_config: shared server settings in YAML
+        try:
+            load_server_settings(server_file).apply_to(ctx.config)
+        except ServerSettingsError as exc:
+            problems.append(f"server_config: {exc}")
     for hook in registry.startup_hooks:
         try:
             hook(ctx)

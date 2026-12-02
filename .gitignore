@@ -30,6 +30,17 @@
 !/page_templates/*.py.tmpl
 !/profiles/*.json
 
+# DLL hooks (spec files and the libraries they load) and the shared server settings
+!/hooks/**/*.yaml
+!/hooks/**/*.yml
+!/hooks/**/*.json
+!/hooks/**/*.dll
+!/hooks/**/*.so
+!/hooks/**/*.dylib
+!/hooks/**/*.c
+!/hooks/**/*.h
+!/server.yaml
+
 # Resources: default config, command sets, icons
 !/resources/**/*.json
 !/resources/**/*.svg
@@ -47,6 +58,7 @@
 !/examples/**/*.c
 !/examples/**/*.h
 !/examples/**/*.json
+!/examples/**/*.yaml
 
 # Tests and their C reference sources
 !/tests/**/*.py

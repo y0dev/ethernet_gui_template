@@ -196,10 +196,16 @@ See `docs/PORTING_GUIDE.md` for the per-module procedure.
 * `data/config.json` (or `--config` / `EWB_CONFIG`) overrides
   `resources/default_config.json`. Unknown keys are logged and ignored;
   invalid values stop startup with a clear message.
-* Logs are structured: `log.info("msg", extra={"context": {...}})`. Sinks:
-  console, rotating JSON-lines file (`data/logs/workbench.jsonl`),
+* Logging uses Python's `logging` module: `log = logging.getLogger(__name__)`,
+  then `log.info("msg", extra={"context": {...}})`. Sinks: console, a rotating
+  plain-text file `data/logs/workbench.log` (5 MB × 5 copies; one line per
+  record with `| key=value` context, tracebacks below), the
   `application_logs` table, and the GUI (Application Logs page and
-  Diagnostics dock).
+  Diagnostics dock). **Help > About > Open Log Folder** opens the folder.
+
+  ```text
+  2026-12-02 09:04:33.009 INFO    app.core.services.workflow_service: workflow server listening | address=0.0.0.0:5000 transport=tcp_server
+  ```
 
 ## 10. Cross-platform notes
 
