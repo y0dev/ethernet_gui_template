@@ -10,10 +10,11 @@ resource files.
 
 | Change | Where |
 |---|---|
-| Name, subtitle, organisation | `project.json` |
+| Name, subtitle, organisation, About box | `project.json` |
 | Icon | an image file + `project.json → icon` |
 | Colours | `project.json → theme` |
 | Pages, order, start page | `project.json → pages`, `start_page` |
+| One user's sidebar order, hidden pages, sidebar on/off | **View > Sidebar** (saved per user) |
 | Default settings for new machines | `resources/default_config.json` |
 | Per-machine settings | `data/config.json`, edited in **Settings** (not committed) |
 
@@ -34,6 +35,18 @@ the profile loads and every page opens.
 * `app_subtitle` is the small line under it.
 * `organization` with `app_name` identifies the app to the OS: window
   positions are saved under it, and on Windows the taskbar groups by it.
+
+**Help > About** reads three more keys:
+
+```json
+"version": "1.10.0",
+"description": "Inspect memory, registers and sensors on our gateway boards.",
+"developer": "Acme Test Engineering"
+```
+
+It shows the icon, name, version, description, developer (the row is hidden
+when empty), the Python and Qt versions and the log folder, with an **Open Log
+Folder** button.
 
 Also change, if you publish or package the project:
 
@@ -87,13 +100,28 @@ Override only the colours you want; the rest keep their defaults.
 | `rx` / `tx` | Received / sent traffic in the monitors | `#5fb3ff` / `#f0a35e` |
 
 Colours are `#rrggbb`. An unknown key or invalid colour stops start-up with
-a message naming it. The app has one dark theme; for a light look, set
-`background`, `panel`, `input` and `border` to light colours and `text`,
-`text_dim` to dark ones, and check every page, since status colours were
-chosen for a dark background.
+a message naming it.
+
+**Dark, light or system.** Each user picks a theme with **View > Theme**
+(*Dark*, *Light*, *System (follow the OS)*) or on the **Settings** page. It
+switches at once and is saved as `ui_theme` in `data/config.json`. *System*
+follows the operating system's light/dark setting, also when it changes
+while the app runs. Set the default for new machines in
+`resources/default_config.json` (`"ui_theme": "dark"`).
+
+`project.json → theme` overrides apply on top of both palettes. Keep them to
+colours that work on both (usually just `accent`). Overriding `background` or
+`text` makes the light theme unreadable. The defaults in the table above are
+the dark palette; the light palette is in `app/ui/styles/theme.py`
+(`PALETTES["light"]`).
 
 In your own pages, use `theme.OK`, `theme.ERROR`, `theme.ACCENT`, … from
-`app.ui.styles.theme` so they follow these settings
+`app.ui.styles.theme` when you draw, so they follow these settings and the
+theme switch. Read them when you draw, not once at import: for a colour
+table at the top of a module, use `theme.LiveColors({"passed": "OK"})`. A
+`refresh()` method on your page is called after a theme switch, so inline
+colours set there are redrawn too
+
 ([custom page guide](custom-page.md#4-widgets-and-styles-that-match-the-app)).
 
 ## 4. Pages
@@ -120,6 +148,22 @@ Typical cuts:
 | Production test station | `workflow`, `devices`, `logs`, `settings` |
 | Protocol bring-up | `connections`, `packet_monitor`, `test_bench`, `database`, `logs`, `settings` |
 | C porting only | `porting`, `test_bench`, `logs`, `settings` |
+
+### Each user's own arrangement
+
+`pages` sets what the project ships. Each user can then rearrange their own
+sidebar without editing `project.json`:
+
+* **View > Sidebar > Show sidebar** (`Ctrl+B`) hides or shows the sidebar.
+  Pages stay reachable from the **View** menu (`Ctrl+1` … `Ctrl+9`).
+* **View > Sidebar > Arrange pages…** opens a checklist of the pages. Drag a
+  page, or use **Up** / **Down**, to reorder it. Untick a page to hide it.
+  At least one page must stay visible.
+* **View > Sidebar > Reset to default order** goes back to `project.json`.
+
+The choice is saved with the window layout (per user, under `organization`
+and `app_name`), not in `project.json`. A page added to the project later
+appears at the end of a saved arrangement.
 
 To delete a feature's code rather than hide it, follow
 [TEMPLATE.md, section 6](../../TEMPLATE.md#6-remove-a-features-code-entirely).

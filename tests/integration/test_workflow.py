@@ -13,6 +13,7 @@ from app.context import AppContext
 from app.core.config import AppConfig
 from app.core.models import DeviceOperation, MatchMode, PayloadFormat, Transport
 from app.core.reporting import collect_session_data, render_csv, render_html, render_markdown
+from app.core.server_settings import ServerSettings
 from app.core.services import WorkflowError
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -226,6 +227,50 @@ def test_runner_timeout_and_disconnect(qtbot, ctx, simulated_devices):
     assert ctx.operations.pending() == 0
 
 
+def test_recording_stopped_outside_workflow(qtbot, ctx, simulated_devices):
+    """Stopping or replacing the recording elsewhere (Packet Monitor) closes the workflow session.
+
+    Args:
+        qtbot: pytest-qt robot fixture.
+        ctx: Application context.
+        simulated_devices: Starts simulated devices.
+    """
+    wf = ctx.workflow
+    port = _free_port()
+    wf.start_server("127.0.0.1", port, Transport.TCP_SERVER, LINE)
+    wf.use_current_database()
+    simulated_devices(port, 1)
+    qtbot.waitUntil(lambda: len(wf.connected_devices()) == 1, timeout=T)
+    peer = wf.connected_devices()[0].peer
+    first = wf.start_session("bench")
+    changes = []
+    wf.session_changed.connect(changes.append)
+    ping = DeviceOperation("Ping", "PING", PayloadFormat.ASCII, MatchMode.ANY)
+
+    # the Packet Monitor's Record button stops the recording directly
+    ctx.capture.stop_recording()
+    assert wf.session_id is None and changes == [None]
+    device = collect_session_data(ctx.db, first)["devices"][0]
+    assert device["peer"] == peer and device["disconnected_at"] is not None   # row finalised
+    with pytest.raises(WorkflowError):
+        wf.run_operations([peer], [ping])
+
+    # a Packet Monitor recording is not a workflow session
+    capture_id = ctx.capture.start_recording("Capture")
+    assert wf.session_id is None
+    with pytest.raises(WorkflowError):
+        wf.run_operations([peer], [ping])
+    assert wf.end_session() is None and ctx.capture.session_id == capture_id   # left alone
+
+    # starting a workflow session replaces the Packet Monitor recording
+    second = wf.start_session("bench 2")
+    assert wf.session_id == second == ctx.capture.session_id != capture_id
+    # and replacing the workflow's own recording closes it out first
+    ctx.capture.start_recording("Capture 2")
+    assert wf.session_id is None and changes[-1] is None
+    assert collect_session_data(ctx.db, second)["devices"][0]["disconnected_at"] is not None
+
+
 def test_server_port_in_use(ctx):
     """Starting the server on a port that is already in use raises ``WorkflowError``.
 
@@ -269,11 +314,10 @@ def test_workflow_page_end_to_end(qtbot, ctx, simulated_devices, monkeypatch, tm
     # 1 server
     step = page.server_step
     port = _free_port()
-    step.host.setEditText("127.0.0.1")
-    step.port.setValue(port)
-    step.framing.kind.setCurrentIndex(step.framing.kind.findData("delimiter"))
-    step.framing.delimiter.setText("0a")
+    # settings come from Server > Configure… (or YAML); the toolbar's Start uses them
+    ServerSettings("tcp_server", "127.0.0.1", port, LINE).apply_to(ctx.config)
     step.start_server()
+    assert f"127.0.0.1:{port}" in step.summary.text() and "Listening" in step.connect_hint.text()
     assert ctx.workflow.server_running
     page.next.click()
     assert page.stack.currentIndex() == 1

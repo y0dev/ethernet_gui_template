@@ -38,7 +38,7 @@ from ..widgets.common import HexView, PageHeader, configure_table, show_error
 from ..widgets.table_models import Column, RecordTableModel, format_timestamp
 
 # Colour of the Status column in the results table.
-STATUS_COLORS = {"passed": theme.OK, "failed": theme.ERROR, "error": theme.ERROR, "skipped": theme.WARN}
+STATUS_COLORS = theme.LiveColors({"passed": "OK", "failed": "ERROR", "error": "ERROR", "skipped": "WARN"})
 
 
 # Dialog for creating or editing one device test case. On Save, the parsed values are left in

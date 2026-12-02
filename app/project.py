@@ -36,13 +36,22 @@ class ProjectProfile:
     app_name: str = "Embedded Systems Workbench"
     app_subtitle: str = "comms · capture · porting"
     organization: str = "EmbeddedWorkbench"
+    #: shown in Help > About
+    version: str = "0.1.0"
+    #: one paragraph for Help > About: what the application is for
+    description: str = ""
+    #: author or team shown in Help > About (empty = row hidden)
+    developer: str = ""
     #: page keys in navigation order; ``None`` = every registered page
     pages: list[str] | None = None
     start_page: str = ""
     #: importable modules with a ``register(registry)`` function
     plugins: list[str] = field(default_factory=list)
-    #: importable modules with @menu_option functions for the Operations Menu page
+    #: importable modules with @menu_option functions for the Operations Menu page, and DLL spec
+    #: files (``*.yaml`` / ``*.json``, see app/core/services/dll_hooks.py)
     menu_hooks: list[str] = field(default_factory=list)
+    #: YAML file with the workflow server settings, applied at start-up (empty = last used)
+    server_config: str = ""
     #: what step 4 of the Session Workflow shows: "operations" (fixed operations), "menu" (menu
     #: hooks) or "module:Class" for a page of your own, e.g. "plugins.my_menu:MyMenuPage"
     workflow_operations: str = "operations"
@@ -79,6 +88,9 @@ class ProjectProfile:
                                "or a page class as \"module:Class\"")
         if not isinstance(self.icon, str):
             raise ProjectError("icon must be a file path (string)")
+        for name in ("version", "description", "developer", "server_config"):
+            if not isinstance(getattr(self, name), str):
+                raise ProjectError(f"{name} must be a string")
         if not isinstance(self.theme, dict):
             raise ProjectError("theme must be an object of colour overrides")
 
@@ -93,6 +105,17 @@ class ProjectProfile:
         if not self.icon.strip():
             return None
         path = Path(self.icon).expanduser()
+        return path if path.is_absolute() else PROJECT_ROOT / path
+
+    def server_config_path(self) -> Path | None:
+        """Resolve ``server_config`` relative to the project root.
+
+        Returns:
+            The server YAML file, or None when ``server_config`` is empty.
+        """
+        if not self.server_config.strip():
+            return None
+        path = Path(self.server_config).expanduser()
         return path if path.is_absolute() else PROJECT_ROOT / path
 
     def sql_paths(self) -> list[Path]:

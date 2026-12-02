@@ -20,7 +20,6 @@ from pathlib import Path
 
 from PySide6.QtCore import QModelIndex, Qt, QTimer, QUrl
 from PySide6.QtGui import QAction, QColor, QDesktopServices
-from PySide6.QtNetwork import QAbstractSocket, QNetworkInterface
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QCheckBox,
@@ -56,12 +55,12 @@ from PySide6.QtWidgets import (
 
 from ...context import AppContext
 from ...core.hexutil import format_hex, to_ascii
-from ...core.models import DeviceOperation, MatchMode, PayloadFormat, Transport
+from ...core.models import DeviceOperation, MatchMode, PayloadFormat
 from ...core.reporting import collect_session_data, render_csv, render_html, render_markdown
 from ...core.services import WorkflowError
-from ..dialogs.editors import FramingEditor
+from ..server_controls import TRANSPORT_NAMES, ServerControls, connect_addresses, describe
 from ..styles import theme
-from ..widgets.common import PageHeader, StatusDot, configure_table, section_label, show_error
+from ..widgets.common import PageHeader, configure_table, section_label, show_error
 from ..widgets.table_editor import TableEditor
 from ..widgets.table_models import Column, RecordTableModel, format_timestamp
 
@@ -71,22 +70,9 @@ log = logging.getLogger(__name__)
 # step_blocker().
 STEPS = ("Server", "Database", "Devices", "Operations", "Report")
 # Colour of an operation result in the results table and in the report.
-RESULT_COLORS = {"passed": theme.OK, "failed": theme.ERROR, "error": theme.ERROR,
-                 "timeout": theme.WARN, "sent": theme.TEXT_DIM}
+RESULT_COLORS = theme.LiveColors({"passed": "OK", "failed": "ERROR", "error": "ERROR",
+                                  "timeout": "WARN", "sent": "TEXT_DIM"})
 
-
-# Used to suggest bind addresses and to tell the user which address devices should connect to.
-def local_ipv4_addresses() -> list[str]:
-    """List this computer's non-loopback IPv4 addresses.
-
-    Returns:
-        The addresses, sorted and without duplicates.
-    """
-    addresses = []
-    for address in QNetworkInterface.allAddresses():
-        if address.protocol() == QAbstractSocket.NetworkLayerProtocol.IPv4Protocol and not address.isLoopback():
-            addresses.append(address.toString())
-    return sorted(set(addresses))
 
 
 def _hint_label(text: str) -> QLabel:
@@ -109,9 +95,10 @@ def _hint_label(text: str) -> QLabel:
 # =============================================================================
 class ServerStep(QWidget):
     def __init__(self, ctx: AppContext, parent: QWidget | None = None) -> None:
-        """Build the server form, start/stop buttons and connection hint.
+        """Show the server settings in detail, the settings actions and where devices connect.
 
-        The form is pre-filled with the last server settings.
+        Starting and stopping is done in the server bar at the top of the window
+        (on every page), so this step does not repeat that button.
 
         Args:
             ctx: Application context.
@@ -120,115 +107,91 @@ class ServerStep(QWidget):
         super().__init__(parent)
         self.ctx = ctx
         self.wf = ctx.workflow
-        cfg = ctx.config
+        self.controls = ServerControls(ctx, self)
         layout = QVBoxLayout(self)
-        layout.addWidget(_hint_label("Open a server that your devices connect to. The address and port are "
-                               "remembered for next time."))
-        box = QGroupBox("Server configuration")
-        form = QFormLayout(box)
-        self.transport = QComboBox()
-        self.transport.addItem("TCP server", Transport.TCP_SERVER.value)
-        self.transport.addItem("UDP server", Transport.UDP_SERVER.value)
-        self.transport.setCurrentIndex(max(0, self.transport.findData(cfg.workflow_server_transport)))
-        self.host = QComboBox()
-        # Editable: pick 0.0.0.0, loopback or one of this computer's addresses, or type any other.
-        self.host.setEditable(True)
-        self.host.addItem("0.0.0.0", "0.0.0.0")
-        self.host.setItemData(0, "All network interfaces", Qt.ItemDataRole.ToolTipRole)
-        self.host.addItem("127.0.0.1", "127.0.0.1")
-        for address in local_ipv4_addresses():
-            self.host.addItem(address, address)
-        self.host.setEditText(cfg.workflow_server_host)
-        self.port = QSpinBox()
-        self.port.setRange(1, 65535)
-        self.port.setValue(cfg.workflow_server_port)
-        # Raw / delimiter / fixed / length-prefixed framing, only used for TCP (UDP datagrams are
-        # already whole messages).
-        self.framing = FramingEditor(cfg.workflow_server_framing)
-        form.addRow("Transport", self.transport)
-        form.addRow("Bind IP address", self.host)
-        form.addRow("Port", self.port)
-        form.addRow("Message framing (TCP)", self.framing)
-        form.addRow("", _hint_label("0.0.0.0 accepts devices on every network interface; 127.0.0.1 only on this "
-                              "computer. Framing says where one message ends in the TCP stream "
-                              "(e.g. Delimiter 0a for newline-terminated messages)."))
-        layout.addWidget(box)
-
+        layout.addWidget(_hint_label("Set up the server your devices connect to, then press ▶ Start server in "
+                                     "the server bar at the top of the window. The database (step 2) can only be "
+                                     "chosen once the server runs."))
+        box = QGroupBox("Server settings")
+        grid = QGridLayout(box)
+        self.fields: dict[str, QLabel] = {}
+        for i, (key, title) in enumerate((("transport", "Transport"), ("host", "Bind address"),
+                                          ("port", "Port"), ("framing", "Message framing"))):
+            name = QLabel(title)
+            name.setObjectName("Dim")
+            value = QLabel("-")
+            value.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+            grid.addWidget(name, i, 0)
+            grid.addWidget(value, i, 1)
+            self.fields[key] = value
+        grid.setColumnStretch(1, 1)
         row = QHBoxLayout()
-        self.start_button = QPushButton("Start server")
-        self.start_button.setObjectName("Primary")
-        self.start_button.clicked.connect(self.start_server)
-        self.stop_button = QPushButton("Stop server")
-        self.stop_button.clicked.connect(self.stop_server)
-        self.state = StatusDot()
-        row.addWidget(self.start_button)
-        row.addWidget(self.stop_button)
-        row.addSpacing(12)
-        row.addWidget(self.state)
+        self.configure_button = QPushButton("Configure…")
+        self.configure_button.clicked.connect(lambda: self.controls.configure())
+        self.load_button = QPushButton("Load YAML…")
+        self.load_button.clicked.connect(lambda: self.controls.load_yaml())
+        self.save_button = QPushButton("Save as YAML…")
+        self.save_button.clicked.connect(lambda: self.controls.save_yaml())
+        for button in (self.configure_button, self.load_button, self.save_button):
+            row.addWidget(button)
         row.addStretch(1)
-        layout.addLayout(row)
+        grid.addLayout(row, 4, 0, 1, 2)
+        layout.addWidget(box)
+        self.summary = QLabel("")  # one-line summary, e.g. "TCP server · 0.0.0.0:5000 · raw"
+        self.summary.hide()
         self.connect_hint = QLabel("")
         self.connect_hint.setWordWrap(True)
         self.connect_hint.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         layout.addWidget(self.connect_hint)
         layout.addStretch(1)
-
-        self.transport.currentIndexChanged.connect(self._on_transport_changed)
-        # Follow the server state, which can also change from outside this step (errors, Stop from
-        # another place).
+        # Follow the server state, which changes from the server bar, the menu or errors; settings
+        # changes re-announce it too.
         self.wf.server_state_changed.connect(lambda _s: self.refresh())
-        self._on_transport_changed()
         self.refresh()
 
-    def _on_transport_changed(self) -> None:
-        """Enable the framing editor only for a TCP server."""
-        self.framing.setEnabled(self.transport.currentData() == Transport.TCP_SERVER.value)
-
     def start_server(self) -> None:
-        """Start or restart the workflow server with the entered settings.
-
-        Errors are shown in a dialog.
-        """
-        host = self.host.currentText().strip() or "0.0.0.0"
-        try:
-            self.wf.start_server(host, self.port.value(), Transport(self.transport.currentData()),
-                                 self.framing.framing_config())
-        except (WorkflowError, ValueError) as exc:
-            show_error(self, "Start server", exc)
+        """Start or restart the server with the configured settings (as the server bar does)."""
+        self.controls.start()
         self.refresh()
 
     def stop_server(self) -> None:
-        """Stop the workflow server, asking first if a session is recording."""
-        # Stopping disconnects every device, which matters while a session is recording, so ask
-        # first.
-        if self.wf.session_id is not None and QMessageBox.question(
-            self, "Stop server", "A session is recording. Stop the server anyway? Devices will be disconnected."
-        ) != QMessageBox.StandardButton.Yes:
-            return
-        self.wf.stop_server()
+        """Stop the server, asking first if a session is recording."""
+        self.controls.stop()
+        self.refresh()
+
+    def showEvent(self, event) -> None:  # noqa: N802
+        """Refresh, since the Server menu may have changed the settings meanwhile.
+
+        Args:
+            event: Qt show event.
+        """
+        super().showEvent(event)
         self.refresh()
 
     def refresh(self) -> None:
-        """Update the state, buttons and the address devices should connect to."""
+        """Show the configured settings and where devices should connect."""
+        s = self.controls.settings
+        self.summary.setText(describe(s))
+        self.fields["transport"].setText(TRANSPORT_NAMES.get(s.transport, s.transport))
+        self.fields["host"].setText(f"{s.host}  (all network interfaces)" if s.host in ("0.0.0.0", "") else s.host)
+        self.fields["port"].setText(str(s.port))
+        if s.transport == "udp_server":
+            framing = "none: one datagram is one message"
+        else:
+            framing = ", ".join(f"{k}={v}" for k, v in s.framing.items() if k != "type")
+            framing = f"{s.framing.get('type', 'raw')}" + (f"  ({framing})" if framing else "")
+        self.fields["framing"].setText(framing)
         running = self.wf.server_running
-        self.state.set_state(self.wf.server_state.value)
-        self.start_button.setText("Restart server" if running else "Start server")
-        self.stop_button.setEnabled(running)
-        # Settings are locked while the server runs; "Restart server" applies changed settings.
-        for w in (self.transport, self.host, self.port):
-            w.setEnabled(not running)
-        self.framing.setEnabled(not running and self.transport.currentData() == Transport.TCP_SERVER.value)
+        # Settings are applied on (re)start; while running, Configure offers a restart.
         if running:
             address = self.wf.server_address()
-            host, _, port = address.rpartition(":")
-            # A server bound to all interfaces is reachable on every local address, so list them for
-            # the user.
-            targets = local_ipv4_addresses() if host in ("0.0.0.0", "::", "") else [host]
-            shown = ", ".join(f"{t}:{port}" for t in targets) or address
-            self.connect_hint.setText(f"Listening on {address}. Point your devices at: {shown}")
+            self.connect_hint.setText(f"✓ Listening on {address}. Point your devices at: "
+                                      f"{connect_addresses(address)}. Continue with step 2.")
             self.connect_hint.setStyleSheet(f"color: {theme.OK};")
         else:
-            self.connect_hint.setText("")
+            self.connect_hint.setText("Server stopped. Press ▶ Start server in the server bar at the top "
+                                      "of the window to continue.")
+            self.connect_hint.setStyleSheet(f"color: {theme.TEXT_DIM};")
 
 
 # =============================================================================
@@ -279,6 +242,8 @@ class DatabaseStep(QWidget):
         self.contents_dialog: QDialog | None = None
         # When ticked, the chosen file becomes database_path in data/config.json.
         self.make_default = QCheckBox("Open this database automatically at startup")
+        # Loading a database needs a running server (step 1); refresh() enables these.
+        self.db_buttons = [use, open_button, new_button]
         for w in (use, open_button, new_button, view_button):
             row.addWidget(w)
         row.addSpacing(12)
@@ -296,10 +261,15 @@ class DatabaseStep(QWidget):
         self.wf.database_changed.connect(lambda _p: self.refresh())
         self.wf.database_changed.connect(lambda _p: self._close_contents())
         self.wf.session_changed.connect(lambda _s: self.refresh())
+        self.wf.server_state_changed.connect(lambda _s: self.refresh())
         self.refresh()
 
     def refresh(self) -> None:
         """Show the current database summary, the recent databases and the step status."""
+        server = self.wf.server_running
+        for button in self.db_buttons:
+            button.setEnabled(server)
+        self.recent.setEnabled(server)
         info = self.wf.database_info()
         for key, label in self.labels.items():
             label.setText(str(info[key]))
@@ -311,7 +281,10 @@ class DatabaseStep(QWidget):
                 item.setForeground(QColor(theme.TEXT_DIM))
                 item.setToolTip("file not found")
             self.recent.addItem(item)
-        if self.wf.session_id is not None:
+        if not server:
+            self.status.setText("Start the server (step 1) before choosing a database.")
+            self.status.setStyleSheet(f"color: {theme.WARN};")
+        elif self.wf.session_id is not None:
             self.status.setText("A session is recording; finish it (step 5) before switching databases.")
             self.status.setStyleSheet(f"color: {theme.WARN};")
         # Step 3 unlocks only after a database has been confirmed here.
@@ -324,7 +297,12 @@ class DatabaseStep(QWidget):
 
     def use_current_database(self) -> None:
         """Confirm the current database, optionally making it the start-up default."""
-        self.wf.use_current_database()
+        try:
+            self.wf.use_current_database()
+        except WorkflowError as exc:
+            show_error(self, "Use this database", exc)
+            self.refresh()
+            return
         if self.make_default.isChecked():
             self.ctx.config.database_path = str(self.ctx.db.path)
             self.ctx.save_config()
@@ -1229,7 +1207,7 @@ class ReportStep(QWidget):
         sid = self.session.currentData()
         if sid is None:
             self._data = None
-            self.browser.setHtml("<p style='color:#8b97a7'>No sessions in this database yet.</p>")
+            self.browser.setHtml(f"<p style='color:{theme.TEXT_DIM}'>No sessions in this database yet.</p>")
             return
         self.ctx.capture.flush()
         try:

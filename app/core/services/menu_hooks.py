@@ -123,16 +123,33 @@ def menu_option(title: str, category: str = "General", params: Iterable[Param] =
 def load_hook_modules(modules: Iterable[str]) -> tuple[list[MenuOption], list[str]]:
     """Import, or re-import after an edit, the hook modules and collect their options.
 
+    Entries ending in ``.yaml``, ``.yml`` or ``.json`` are DLL spec files
+    (see :mod:`app.core.services.dll_hooks`) and are read instead of imported.
+
     Args:
-        modules: Importable module names, e.g. ``plugins.example_menu``.
+        modules: Importable module names, e.g. ``plugins.example_menu``, or
+            DLL spec files, e.g. ``hooks/led_tools.yaml``.
 
     Returns:
         The options in module and definition order, and one problem
         description per module that failed or defines no options.
     """
+    from .dll_hooks import DllHookError, is_spec, load_spec
+
     options: list[MenuOption] = []
     problems: list[str] = []
     for name in modules:
+        if is_spec(name):  # a DLL spec file, see dll_hooks.py
+            try:
+                found = load_spec(name)
+            except DllHookError as exc:
+                problems.append(f"{name}: {exc}")
+                log.error("DLL hooks failed to load", extra={"context": {"spec": name, "error": str(exc)}})
+                continue
+            if not found:
+                problems.append(f"{name}: no options")
+            options.extend(found)
+            continue
         _OPTIONS[:] = [o for o in _OPTIONS if o.module != name]
         try:
             if name in sys.modules:

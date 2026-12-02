@@ -20,6 +20,28 @@ if str(PROJECT_ROOT) not in sys.path:
 FIXTURES = Path(__file__).parent / "fixtures"
 
 
+@pytest.fixture(autouse=True)
+def isolated_qsettings(tmp_path_factory: pytest.TempPathFactory):
+    """Keep window layout / sidebar settings in a temporary INI file, never the user's own.
+
+    On Windows QSettings would otherwise read and write the registry, so a
+    user's saved sidebar arrangement could change what the tests see.
+    """
+    from PySide6.QtCore import QSettings
+
+    folder = tmp_path_factory.mktemp("qsettings")
+    previous = QSettings.defaultFormat()
+    QSettings.setDefaultFormat(QSettings.Format.IniFormat)
+    QSettings.setPath(QSettings.Format.IniFormat, QSettings.Scope.UserScope, str(folder))
+    yield folder
+    QSettings.setDefaultFormat(previous)
+    # A test that switched the theme must not change the colours later tests see.
+    from app.ui.styles import theme
+    if theme.MODE != "dark" or theme._OVERRIDES:
+        theme.configure_colors({})
+        theme.set_mode("dark")
+
+
 def _find_c_compiler() -> str | None:
     """Find a host C compiler.
 

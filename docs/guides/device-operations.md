@@ -17,8 +17,8 @@ dummy device to try it on) see [examples/led_device](../../examples/led_device/R
 ## 1. Choose the framing
 
 TCP is a byte stream, so the server needs to know where one message ends.
-Set this in **1 Server → Message framing** before starting the server. UDP
-needs no framing: one datagram is one message.
+Set this in **Server > Configure… → Message framing** before starting the
+server. UDP needs no framing: one datagram is one message.
 
 | Your device's messages | Framing | Options |
 |---|---|---|
@@ -46,6 +46,40 @@ As JSON (used by `data/config.json` and by command sets for reference):
 {"type": "fixed", "length": 16}
 {"type": "length_prefixed", "length_size": 2, "byte_order": "little", "length_offset": 1, "length_adjust": 2}
 ```
+
+### Server settings and YAML
+
+The server is set up in one place, **Server > Configure…** (also the
+**Configure…** button in the server bar and in step 1). The server bar, with
+its state, address and **Start server** / **Stop server** button, is at the
+top of the window on every page. Step 1 of the Session Workflow shows the
+settings in detail and where devices should connect. A database (step 2) can
+only be chosen once the server runs. The last settings are remembered in
+`data/config.json`.
+
+To share settings across machines, save them as YAML with **Server > Save
+settings as YAML…** (or **Save as YAML…** in the dialog). Load a file with
+**Server > Load settings from YAML…**, or have every start use it:
+
+```yaml
+# server.yaml
+server:
+  transport: tcp_server        # tcp_server or udp_server
+  host: 0.0.0.0                # 0.0.0.0 = every interface, 127.0.0.1 = this computer only
+  port: 5000
+  framing:                     # TCP only; same keys as the JSON above
+    type: delimiter
+    delimiter_hex: 0a
+```
+
+```json
+"server_config": "server.yaml"
+```
+
+With `server_config` set, the file is applied at every start (relative paths
+are relative to the project root). Changes made in the dialog then last
+until the next start. An invalid file is reported at start-up, names the bad
+key, and fails `--smoke-test`.
 
 ## 2. Write an operation in the app
 

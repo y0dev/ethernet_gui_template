@@ -27,6 +27,7 @@ if str(ROOT) not in sys.path:  # so plugins/ can be imported as "plugins.<name>"
 
 from app.context import AppContext  # noqa: E402
 from app.core.config import ConfigError, config_path, load_config  # noqa: E402
+from app.core.server_settings import ServerSettingsError, load_server_settings  # noqa: E402
 from app.project import ProjectError, ProjectProfile, load_project, project_path  # noqa: E402
 from app.ui.main_window import MainWindow  # noqa: E402
 from app.ui.registry import PageRegistry  # noqa: E402
@@ -119,12 +120,21 @@ def main(argv: list[str] | None = None) -> int:
     except ConfigError as exc:
         QMessageBox.critical(None, "Configuration error", str(exc))
         return 2
+    if config.ui_theme != theme.MODE:  # dark, light or system (View > Theme)
+        theme.set_mode(config.ui_theme)
+        theme.apply_theme(app)
 
     ctx = AppContext.create(config, cfg_file, app, sql_dirs=profile.sql_paths())
     ctx.menu_hooks = list(profile.menu_hooks)
     ctx.workflow_operations = profile.workflow_operations
     registry = PageRegistry()
     problems = registry.load_plugins(profile.plugins)
+    server_file = profile.server_config_path()
+    if server_file is not None:  # project.json -> server_config: shared server settings in YAML
+        try:
+            load_server_settings(server_file).apply_to(ctx.config)
+        except ServerSettingsError as exc:
+            problems.append(f"server_config: {exc}")
     for hook in registry.startup_hooks:
         try:
             hook(ctx)

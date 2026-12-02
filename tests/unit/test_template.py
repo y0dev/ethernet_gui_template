@@ -259,7 +259,7 @@ def test_theme_overrides():
     """Theme overrides change the stylesheet and colour maps and reject bad keys or colours."""
     from app.ui.styles import theme
 
-    original = {key: getattr(theme, attr) for key, attr in theme.THEME_KEYS.items()}
+    original_accent = theme.ACCENT
     try:
         theme.configure_colors({"accent": "#ff8800", "ok": "#00ff00"})
         assert "#ff8800" in theme.build_stylesheet() and theme.STATE_COLORS["Connected"] == "#00ff00"
@@ -267,9 +267,12 @@ def test_theme_overrides():
             theme.configure_colors({"accentt": "#fff"})
         with pytest.raises(ValueError, match="not a colour"):
             theme.configure_colors({"accent": "notacolour"})
+        theme.set_mode("light")                                   # overrides apply to every palette
+        assert theme.ACCENT == "#ff8800" and theme.BG == theme.PALETTES["light"]["BG"]
     finally:
-        theme.configure_colors(original)
-    assert theme.ACCENT == original["accent"]
+        theme.configure_colors({})
+        theme.set_mode("dark")
+    assert theme.ACCENT == original_accent
 
 
 # -- generated page plugin works ----------------------------------------------

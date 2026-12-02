@@ -1,0 +1,34 @@
+# DLL hooks for demo_tools.c (see README.md next to this file).
+# List this file in project.json -> menu_hooks to show these options on the Operations Menu.
+dll: demo_tools.dll              # relative to this file; use demo_tools.so on Linux
+calling_convention: cdecl
+category: Demo DLL
+options:
+  - title: DLL version
+    function: dt_version          # int dt_version(void)
+    returns: int
+
+  - title: Celsius to Fahrenheit
+    function: dt_c_to_f           # double dt_c_to_f(double celsius)
+    params:
+      - {name: celsius, type: double, default: 25.0, min: -273.15, max: 1000}
+    returns: double
+
+  - title: LED (frame built by DLL)
+    function: dt_build_led        # int dt_build_led(int on, uint8_t *out, int out_size)
+    params:
+      - {name: on, type: int, default: 1, min: 0, max: 1, label: "LED on (1) / off (0)"}
+    send: true
+    buffer_size: 32
+    expect: OK LED
+    match: prefix
+    timeout_ms: 2000
+
+  - title: Command (checked by DLL)
+    function: dt_build_command    # int dt_build_command(const char *text, uint8_t *out, int out_size)
+    params:
+      - {name: text, type: str, default: ping, label: Command}
+    send: true
+    buffer_size: 128
+    timeout_ms: 2000
+    reply_function: dt_check_reply  # int dt_check_reply(const uint8_t *data, int len): 0 = OK

@@ -12,6 +12,7 @@ from __future__ import annotations
 from dataclasses import fields
 
 from PySide6.QtWidgets import (
+    QApplication,
     QCheckBox,
     QComboBox,
     QFormLayout,
@@ -27,7 +28,8 @@ from PySide6.QtWidgets import (
 )
 
 from ...context import AppContext
-from ...core.config import LOG_LEVELS, AppConfig, ConfigError
+from ...core.config import LOG_LEVELS, UI_THEMES, AppConfig, ConfigError
+from ..styles import theme
 from ..widgets.common import PageHeader, show_error
 
 # Friendly labels for the form. A field missing here is shown under its Python name.
@@ -44,7 +46,9 @@ LABELS = {
     "default_timeout_ms": "Default connect timeout (ms)",
     "default_reconnect_interval_ms": "Default reconnect interval (ms)",
     "reports_dir": "Report directory",
+    "ui_theme": "Theme",
 }
+THEME_LABELS = {"dark": "Dark", "light": "Light", "system": "System (follow Windows / OS)"}
 
 
 class SettingsPage(QWidget):
@@ -78,6 +82,13 @@ class SettingsPage(QWidget):
                 editor = QComboBox()
                 editor.addItems(LOG_LEVELS)
                 editor.setCurrentText(value)
+            elif f.name == "ui_theme":
+                editor = QComboBox()
+                for mode in UI_THEMES:
+                    editor.addItem(THEME_LABELS[mode], mode)
+                editor.setCurrentIndex(max(0, editor.findData(value)))
+                # View > Theme changes it too; keep the box in step so Save does not undo that.
+                theme.notifier.changed.connect(self._sync_theme_box)
             elif isinstance(value, bool):
                 editor = QCheckBox()
                 editor.setChecked(value)
@@ -102,6 +113,12 @@ class SettingsPage(QWidget):
         layout.addWidget(info)
         layout.addStretch(1)
 
+    def _sync_theme_box(self, _palette: str = "") -> None:
+        """Show the theme chosen elsewhere (View > Theme) in the Theme box."""
+        box = self.editors.get("ui_theme")
+        if isinstance(box, QComboBox):
+            box.setCurrentIndex(max(0, box.findData(self.ctx.config.ui_theme)))
+
     def save(self) -> None:
         """Validate the edited values, apply them to the configuration and save it.
 
@@ -111,7 +128,7 @@ class SettingsPage(QWidget):
         values = {}
         for name, editor in self.editors.items():
             if isinstance(editor, QComboBox):
-                values[name] = editor.currentText()
+                values[name] = editor.currentData() or editor.currentText()
             elif isinstance(editor, QCheckBox):
                 values[name] = editor.isChecked()
             elif isinstance(editor, QSpinBox):
@@ -135,4 +152,7 @@ class SettingsPage(QWidget):
         except OSError as exc:
             show_error(self, "Settings", exc)
             return
+        if theme.MODE != self.ctx.config.ui_theme:  # the theme applies at once
+            theme.set_mode(self.ctx.config.ui_theme)
+            theme.apply_theme(QApplication.instance())
         QMessageBox.information(self, "Settings", "Settings saved. Restart to apply path and capture changes.")

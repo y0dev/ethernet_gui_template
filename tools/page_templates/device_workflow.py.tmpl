@@ -54,8 +54,8 @@ from app.ui.widgets.common import PageHeader, configure_table, show_error
 from app.ui.widgets.table_editor import TableEditor
 from app.ui.widgets.table_models import Column, RecordTableModel, format_timestamp
 
-RESULT_COLORS = {"passed": theme.OK, "failed": theme.ERROR, "error": theme.ERROR,
-                 "timeout": theme.WARN, "sent": theme.TEXT_DIM}
+RESULT_COLORS = theme.LiveColors({"passed": "OK", "failed": "ERROR", "error": "ERROR",
+                                  "timeout": "WARN", "sent": "TEXT_DIM"})
 
 
 class Step(QWidget):
@@ -160,12 +160,15 @@ class ServerStep(Step):
         self.wf.server_state_changed.connect(lambda _s: (self.refresh(), self.changed.emit()))
 
     def start(self) -> None:
-        """Confirm the current database and start the server with the configured framing."""
+        """Start the server with the configured framing, then confirm the current database.
+
+        The workflow only accepts a database once its server runs.
+        """
         cfg = self.ctx.config
         try:
-            self.wf.use_current_database()
             self.wf.start_server(self.host.text().strip(), self.port.value(),
                                  Transport(cfg.workflow_server_transport), cfg.workflow_server_framing)
+            self.wf.use_current_database()
         except WorkflowError as exc:
             show_error(self, "Start server", exc)
         self.refresh()

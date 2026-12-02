@@ -30,10 +30,20 @@ the **[guides](docs/guides/README.md)**.
   "app_name": "Acme Gateway Bench",
   "app_subtitle": "production test",
   "organization": "Acme",
+  "version": "1.2.0",
+  "description": "Production test for Acme gateways.",
+  "developer": "Acme Test Engineering",
   "icon": "resources/icons/acme.svg",
   "theme": { "accent": "#ff8a00", "ok": "#22c55e", "background": "#101418" }
 }
 ```
+
+`version`, `description` and `developer` fill **Help > About**, which also
+shows the Python and Qt versions and the log folder (**Open Log Folder**).
+
+Users choose **Dark**, **Light** or **System** under **View > Theme** (or on
+the Settings page; saved as `ui_theme` in `data/config.json`). `theme`
+overrides above apply to both palettes, so prefer overriding only `accent`.
 
 Theme keys: `background, panel, input, border, text, text_dim, accent,
 accent_dim, ok, warning, error, rx, tx`. Invalid keys or colours stop start-up
@@ -58,7 +68,7 @@ Built-in page keys:
 | Key | Page |
 |---|---|
 | `workflow` | Session Workflow (server → database → devices → operations → report) |
-| `operations_menu` | Operations Menu: numbered options that run your Python hooks (`menu_hooks`, see [the guide](docs/guides/menu-hooks.md)). `"workflow_operations": "menu"` also puts it in step 4 of the Session Workflow. |
+| `operations_menu` | Operations Menu: numbered options that run your Python hooks and DLL functions (`menu_hooks`, see [menu hooks](docs/guides/menu-hooks.md) and [DLL hooks](docs/guides/dll-hooks.md)). `"workflow_operations": "menu"` also puts it in step 4 of the Session Workflow. |
 | `dashboard` | Dashboard |
 | `devices` | Device Manager |
 | `connections` | Network Connections |
@@ -75,6 +85,16 @@ Built-in page keys:
 
 This is the recommended way to "remove" a feature: no code changes, and you
 can bring it back later.
+
+Each user can also reorder or hide pages for themselves, and hide the
+sidebar, with **View > Sidebar** (*Show sidebar* `Ctrl+B`, *Arrange
+pages…*, *Reset to default order*). That choice is saved per user with the
+window layout and does not change `project.json`.
+
+The workflow server's settings are set in **Server > Configure…** and the
+server is started from the toolbar at the top of the window. `"server_config":
+"server.yaml"` applies a shared YAML file at every start (see
+[server settings](docs/guides/device-operations.md#server-settings-and-yaml)).
 
 ## 3. Add a page
 

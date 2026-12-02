@@ -16,5 +16,6 @@
   "workflow_server_transport": "tcp_server",
   "workflow_server_framing": {
     "type": "raw"
-  }
+  },
+  "ui_theme": "dark"
 }
