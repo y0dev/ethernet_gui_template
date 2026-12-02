@@ -41,6 +41,10 @@ the **[guides](docs/guides/README.md)**.
 `version`, `description` and `developer` fill **Help > About**, which also
 shows the Python and Qt versions and the log folder (**Open Log Folder**).
 
+Users choose **Dark**, **Light** or **System** under **View > Theme** (or on
+the Settings page; saved as `ui_theme` in `data/config.json`). `theme`
+overrides above apply to both palettes, so prefer overriding only `accent`.
+
 Theme keys: `background, panel, input, border, text, text_dim, accent,
 accent_dim, ok, warning, error, rx, tx`. Invalid keys or colours stop start-up
 with a clear message. Also rename `name` in `pyproject.toml` if you publish it.

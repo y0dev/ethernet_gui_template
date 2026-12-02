@@ -33,6 +33,7 @@ DEFAULTS_FILE = PROJECT_ROOT / "resources" / "default_config.json"
 DEFAULT_CONFIG_FILE = PROJECT_ROOT / "data" / "config.json"
 
 LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR")
+UI_THEMES = ("dark", "light", "system")
 
 
 class ConfigError(ValueError):
@@ -59,6 +60,8 @@ class AppConfig:
     workflow_server_transport: str = "tcp_server"
     workflow_server_framing: dict[str, Any] = field(default_factory=lambda: {"type": "raw"})
     recent_databases: list[str] = field(default_factory=list)
+    #: colour theme: "dark", "light" or "system" (follow the operating system); View > Theme
+    ui_theme: str = "dark"
 
     def validate(self) -> None:
         """Check numeric limits, the log level and workflow server settings.
@@ -84,6 +87,8 @@ class AppConfig:
             raise ConfigError("workflow_server_framing must be an object")
         if not isinstance(self.recent_databases, list):
             raise ConfigError("recent_databases must be a list")
+        if self.ui_theme not in UI_THEMES:
+            raise ConfigError(f"ui_theme must be one of {list(UI_THEMES)}")
 
     def remember_database(self, path: str, keep: int = 8) -> None:
         """Move a database path to the front of the recent-databases list.

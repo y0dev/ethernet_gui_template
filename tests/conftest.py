@@ -35,6 +35,11 @@ def isolated_qsettings(tmp_path_factory: pytest.TempPathFactory):
     QSettings.setPath(QSettings.Format.IniFormat, QSettings.Scope.UserScope, str(folder))
     yield folder
     QSettings.setDefaultFormat(previous)
+    # A test that switched the theme must not change the colours later tests see.
+    from app.ui.styles import theme
+    if theme.MODE != "dark" or theme._OVERRIDES:
+        theme.configure_colors({})
+        theme.set_mode("dark")
 
 
 def _find_c_compiler() -> str | None:

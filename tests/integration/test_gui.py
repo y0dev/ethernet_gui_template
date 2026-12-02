@@ -551,3 +551,45 @@ def test_about_dialog(qtbot, make_window, monkeypatch):
     assert dialog.open_log_folder() and Path(opened[0]) == log_dir
     dialog.close_button.click()
     assert dialog.result() == 1
+
+def test_theme_switch_dark_light_system(qtbot, make_window, monkeypatch):
+    """View > Theme switches palettes live, saves the choice, and System follows the OS setting."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QGuiApplication
+
+    from app.ui.styles import theme
+
+    win = make_window()
+    settings_page = win.pages_by_key["settings"]
+    assert theme.MODE == "dark" and win.theme_actions["dark"].isChecked()
+    win.theme_actions["light"].trigger()
+    assert theme.ACTIVE == "light" and theme.BG == theme.PALETTES["light"]["BG"]
+    assert win.ctx.config.ui_theme == "light" and win.theme_actions["light"].isChecked()
+    assert theme.PALETTES["light"]["BG"] in QGuiApplication.instance().styleSheet()
+    assert settings_page.editors["ui_theme"].currentData() == "light"          # Settings box follows
+    assert theme.STATE_COLORS["Listening"] == theme.PALETTES["light"]["OK"]
+    # live maps and inline colours follow too
+    from app.ui.pages.workflow import RESULT_COLORS
+    assert RESULT_COLORS["passed"] == theme.PALETTES["light"]["OK"]
+    assert theme.PALETTES["light"]["TEXT_DIM"] in win.server_controls.bar.pill.styleSheet().lower() or \
+        theme.STATE_COLORS["Disconnected"].lower() in win.server_controls.bar.pill.styleSheet().lower()
+
+    hints = QGuiApplication.styleHints()
+    monkeypatch.setattr(type(hints), "colorScheme", lambda self: Qt.ColorScheme.Light)
+    win.theme_actions["system"].trigger()
+    assert theme.MODE == "system" and theme.ACTIVE == "light"
+    monkeypatch.setattr(type(hints), "colorScheme", lambda self: Qt.ColorScheme.Dark)
+    assert theme.effective_mode() == "dark"
+    win.theme_actions["dark"].trigger()
+    assert theme.ACTIVE == "dark" and win.ctx.config.ui_theme == "dark"
+
+
+def test_theme_setting_is_validated():
+    """Only dark, light and system are accepted in the config."""
+    from app.core.config import AppConfig, ConfigError
+
+    with pytest.raises(ConfigError, match="ui_theme"):
+        AppConfig(ui_theme="purple").validate()
+    from app.ui.styles import theme
+    with pytest.raises(ValueError):
+        theme.set_mode("purple")

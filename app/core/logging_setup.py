@@ -7,18 +7,18 @@ Use a module logger and pass extra data as ``context``::
 
 Sinks:
 * a rotating plain-text log file, ``<log_dir>/workbench.log``: one
-  ``[LEVEL] message`` line per record, ``key=value`` context after the
-  message, tracebacks below the line
+  ``date time [LEVEL] message`` line per record, ``key=value`` context after
+  the message, tracebacks below the line
 * the console, same format
-* ``application_logs`` table (optional; it keeps the time and logger name)
+* ``application_logs`` table (optional; it also keeps the logger name)
 * a Qt signal for the Application Logs page (queued, so logging from worker
   threads is safe)
 
 Example lines::
 
-    [INFO] database ready  path=data/workbench.db schema_version=3
-    [INFO] workflow server listening  address=0.0.0.0:5000 transport=tcp_server
-    [WARNING] protocol not loaded: bad.json
+    2026-12-02 09:04:32 [INFO] database ready  path=data/workbench.db schema_version=3
+    2026-12-02 09:04:33 [INFO] workflow server listening  address=0.0.0.0:5000 transport=tcp_server
+    2026-12-02 09:04:35 [WARNING] protocol not loaded: bad.json
 """
 
 from __future__ import annotations
@@ -32,7 +32,8 @@ from typing import Any
 
 #: name of the log file in the log directory; rotated copies are .log.1 … .log.5
 LOG_FILE_NAME = "workbench.log"
-LOG_FORMAT = "[%(levelname)s] %(message)s"
+LOG_FORMAT = "%(asctime)s [%(levelname)s] %(message)s"
+DATE_FORMAT = "%Y-%m-%d %H:%M:%S"
 
 from PySide6.QtCore import QObject, Signal
 
@@ -84,11 +85,11 @@ def format_context(context: dict[str, Any]) -> str:
 
 
 class TextFormatter(logging.Formatter):
-    """Readable one-line records: ``[LEVEL] message  key=value …``."""
+    """Readable one-line records: ``YYYY-MM-DD HH:MM:SS [LEVEL] message  key=value …``."""
 
     def __init__(self) -> None:
-        """Use :data:`LOG_FORMAT`."""
-        super().__init__(LOG_FORMAT)
+        """Use :data:`LOG_FORMAT` and :data:`DATE_FORMAT`."""
+        super().__init__(LOG_FORMAT, DATE_FORMAT)
 
     def format(self, record: logging.LogRecord) -> str:
         """Format a record; the traceback, if any, follows on the next lines.

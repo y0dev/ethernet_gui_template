@@ -54,8 +54,8 @@ from app.ui.widgets.common import PageHeader, configure_table, show_error
 from app.ui.widgets.table_editor import TableEditor
 from app.ui.widgets.table_models import Column, RecordTableModel, format_timestamp
 
-RESULT_COLORS = {"passed": theme.OK, "failed": theme.ERROR, "error": theme.ERROR,
-                 "timeout": theme.WARN, "sent": theme.TEXT_DIM}
+RESULT_COLORS = theme.LiveColors({"passed": "OK", "failed": "ERROR", "error": "ERROR",
+                                  "timeout": "WARN", "sent": "TEXT_DIM"})
 
 
 class Step(QWidget):
