@@ -50,10 +50,11 @@ As JSON (used by `data/config.json` and by command sets for reference):
 ### Server settings and YAML
 
 The server is set up in one place, **Server > Configure…** (also the
-**Configure…** button in the server bar). The server bar, with its state,
-address and **Start server** / **Stop server** button, is at the top of the
-window on every page and in step 1 of the Session Workflow. A database (step
-2) can only be chosen once the server runs. The last settings are remembered in
+**Configure…** button in the server bar and in step 1). The server bar, with
+its state, address and **Start server** / **Stop server** button, is at the
+top of the window on every page. Step 1 of the Session Workflow shows the
+settings in detail and where devices should connect. A database (step 2) can
+only be chosen once the server runs. The last settings are remembered in
 `data/config.json`.
 
 To share settings across machines, save them as YAML with **Server > Save

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import logging
-import re
 
 from app.core.logging_setup import LOG_FILE_NAME, TextFormatter, configure_logging, remove_handlers
 
@@ -24,10 +23,9 @@ def test_log_file_is_plain_text(tmp_path):
     assert not list(tmp_path.glob("*.jsonl"))
     text = (tmp_path / LOG_FILE_NAME).read_text(encoding="utf-8")
     lines = text.splitlines()
-    assert re.match(r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{3} INFO    app\.test: device connected "
-                    r'\| peer=10\.0\.0\.5:4100 name="Board A"$', lines[0])
+    assert lines[0] == '[INFO] device connected  peer=10.0.0.5:4100 name="Board A"'
     assert "not written" not in text
-    assert "ERROR   app.test: decode failed" in lines[1]
+    assert lines[1] == "[ERROR] decode failed"
     assert "Traceback" in text and "ValueError: bad frame" in text
 
 
@@ -35,5 +33,5 @@ def test_formatter_leaves_the_record_unchanged():
     """Adding the context does not change the record other handlers see."""
     record = logging.LogRecord("x", logging.INFO, __file__, 1, "value %d", (5,), None)
     record.context = {"a": [1, 2]}
-    assert TextFormatter().format(record).endswith("x: value 5 | a=[1, 2]")
+    assert TextFormatter().format(record) == "[INFO] value 5  a=[1, 2]"
     assert record.getMessage() == "value 5"

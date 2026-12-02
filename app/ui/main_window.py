@@ -288,9 +288,8 @@ class MainWindow(QMainWindow):
         """
         color = theme.LOG_LEVEL_COLORS.get(entry["level"], theme.TEXT)
         from ..core.logging_setup import format_context
-        context = f" | {format_context(entry['context'])}" if entry["context"] else ""
-        from .widgets.table_models import format_timestamp
-        line = f"{format_timestamp(entry['timestamp'])} {entry['level']:<7} {entry['message']}{context}"
+        context = f"  {format_context(entry['context'])}" if entry["context"] else ""
+        line = f"[{entry['level']}] {entry['message']}{context}"   # same format as the log file
         self.log_console.appendHtml(
             f'<span style="color:{color}; white-space:pre">{_escape_html(line)}</span>'
         )
