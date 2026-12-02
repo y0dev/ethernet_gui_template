@@ -120,6 +120,9 @@ def main(argv: list[str] | None = None) -> int:
     except ConfigError as exc:
         QMessageBox.critical(None, "Configuration error", str(exc))
         return 2
+    if config.ui_theme != theme.MODE:  # dark, light or system (View > Theme)
+        theme.set_mode(config.ui_theme)
+        theme.apply_theme(app)
 
     ctx = AppContext.create(config, cfg_file, app, sql_dirs=profile.sql_paths())
     ctx.menu_hooks = list(profile.menu_hooks)

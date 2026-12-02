@@ -70,8 +70,8 @@ log = logging.getLogger(__name__)
 # step_blocker().
 STEPS = ("Server", "Database", "Devices", "Operations", "Report")
 # Colour of an operation result in the results table and in the report.
-RESULT_COLORS = {"passed": theme.OK, "failed": theme.ERROR, "error": theme.ERROR,
-                 "timeout": theme.WARN, "sent": theme.TEXT_DIM}
+RESULT_COLORS = theme.LiveColors({"passed": "OK", "failed": "ERROR", "error": "ERROR",
+                                  "timeout": "WARN", "sent": "TEXT_DIM"})
 
 
 
@@ -1207,7 +1207,7 @@ class ReportStep(QWidget):
         sid = self.session.currentData()
         if sid is None:
             self._data = None
-            self.browser.setHtml("<p style='color:#8b97a7'>No sessions in this database yet.</p>")
+            self.browser.setHtml(f"<p style='color:{theme.TEXT_DIM}'>No sessions in this database yet.</p>")
             return
         self.ctx.capture.flush()
         try:

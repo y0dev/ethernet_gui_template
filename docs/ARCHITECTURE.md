@@ -199,15 +199,21 @@ See `docs/PORTING_GUIDE.md` for the per-module procedure.
 * Logging uses Python's `logging` module: `log = logging.getLogger(__name__)`,
   then `log.info("msg", extra={"context": {...}})`. Sinks: console, a rotating
   plain-text file `data/logs/workbench.log` (5 MB × 5 copies; one
-  `[LEVEL] message` line per record with `key=value` context after it,
-  tracebacks below), the `application_logs` table (which also keeps the time
-  and logger name), and the GUI (Application Logs page and Diagnostics dock,
-  same line format). **Help > About > Open Log Folder** opens the folder.
+  `date time [LEVEL] message` line per record with `key=value` context after
+  it, tracebacks below), the `application_logs` table (which also keeps the
+  logger name), and the GUI (Application Logs page and Diagnostics dock, which
+  shows the time of day). **Help > About > Open Log Folder** opens the folder.
 
   ```text
-  [INFO] database ready  path=data/workbench.db schema_version=3
-  [INFO] workflow server listening  address=0.0.0.0:5000 transport=tcp_server
+  2026-12-02 09:04:32 [INFO] database ready  path=data/workbench.db schema_version=3
+  2026-12-02 09:04:33 [INFO] workflow server listening  address=0.0.0.0:5000 transport=tcp_server
   ```
+
+* Theme: `app/ui/styles/theme.py` holds a dark and a light palette;
+  `set_mode("dark" | "light" | "system")` + `apply_theme(app)` switch at
+  run time (View > Theme, `ui_theme` in the config) and emit
+  `theme.notifier.changed`, after which the main window calls each page's
+  `refresh()` to redraw inline colours.
 
 ## 10. Cross-platform notes
 

@@ -100,13 +100,28 @@ Override only the colours you want; the rest keep their defaults.
 | `rx` / `tx` | Received / sent traffic in the monitors | `#5fb3ff` / `#f0a35e` |
 
 Colours are `#rrggbb`. An unknown key or invalid colour stops start-up with
-a message naming it. The app has one dark theme; for a light look, set
-`background`, `panel`, `input` and `border` to light colours and `text`,
-`text_dim` to dark ones, and check every page, since status colours were
-chosen for a dark background.
+a message naming it.
+
+**Dark, light or system.** Each user picks a theme with **View > Theme**
+(*Dark*, *Light*, *System (follow the OS)*) or on the **Settings** page. It
+switches at once and is saved as `ui_theme` in `data/config.json`. *System*
+follows the operating system's light/dark setting, also when it changes
+while the app runs. Set the default for new machines in
+`resources/default_config.json` (`"ui_theme": "dark"`).
+
+`project.json → theme` overrides apply on top of both palettes. Keep them to
+colours that work on both (usually just `accent`). Overriding `background` or
+`text` makes the light theme unreadable. The defaults in the table above are
+the dark palette; the light palette is in `app/ui/styles/theme.py`
+(`PALETTES["light"]`).
 
 In your own pages, use `theme.OK`, `theme.ERROR`, `theme.ACCENT`, … from
-`app.ui.styles.theme` so they follow these settings
+`app.ui.styles.theme` when you draw, so they follow these settings and the
+theme switch. Read them when you draw, not once at import: for a colour
+table at the top of a module, use `theme.LiveColors({"passed": "OK"})`. A
+`refresh()` method on your page is called after a theme switch, so inline
+colours set there are redrawn too
+
 ([custom page guide](custom-page.md#4-widgets-and-styles-that-match-the-app)).
 
 ## 4. Pages

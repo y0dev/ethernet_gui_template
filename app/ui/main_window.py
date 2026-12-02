@@ -8,11 +8,14 @@ user with the window layout.
 from __future__ import annotations
 
 import json
+import logging
+from collections import deque
 from pathlib import Path
 
 from PySide6.QtCore import QSettings, Qt, QTimer
-from PySide6.QtGui import QAction, QCloseEvent, QKeySequence
+from PySide6.QtGui import QAction, QActionGroup, QCloseEvent, QKeySequence
 from PySide6.QtWidgets import (
+    QApplication,
     QDockWidget,
     QFrame,
     QHBoxLayout,
@@ -40,6 +43,7 @@ from .styles import theme
 from .widgets.common import configure_table
 from .widgets.table_models import Column, RecordTableModel
 
+log = logging.getLogger(__name__)
 
 def default_pages() -> list[PageSpec]:
     """Resolve every built-in page in default order.
@@ -272,6 +276,8 @@ class MainWindow(QMainWindow):
         self.log_dock.setObjectName("DiagnosticsDock")
         self.log_dock.setWidget(self.log_console)
         self.addDockWidget(Qt.DockWidgetArea.BottomDockWidgetArea, self.log_dock)
+        # Kept so the lines can be redrawn in the new colours after a theme change.
+        self._log_entries: deque[dict] = deque(maxlen=2000)
         self.ctx.log_emitter.record_logged.connect(self._append_log)
         self.ctx.connections.error_occurred.connect(self._on_connection_error)
 
@@ -280,16 +286,21 @@ class MainWindow(QMainWindow):
         self._dock_timer.timeout.connect(self._refresh_status_dock)
         self._dock_timer.start()
 
-    def _append_log(self, entry: dict) -> None:
+    def _append_log(self, entry: dict, keep: bool = True) -> None:
         """Append one log record to the diagnostics console, coloured by level.
 
         Args:
             entry: Record dict from the Qt log handler.
+            keep: Remember the record for redrawing after a theme change.
         """
+        if keep:
+            self._log_entries.append(entry)
         color = theme.LOG_LEVEL_COLORS.get(entry["level"], theme.TEXT)
         from ..core.logging_setup import format_context
         context = f"  {format_context(entry['context'])}" if entry["context"] else ""
-        line = f"[{entry['level']}] {entry['message']}{context}"   # same format as the log file
+        from .widgets.table_models import format_timestamp
+        # Same layout as the log file, with just the time of day.
+        line = f"{format_timestamp(entry['timestamp'])} [{entry['level']}] {entry['message']}{context}"
         self.log_console.appendHtml(
             f'<span style="color:{color}; white-space:pre">{_escape_html(line)}</span>'
         )
@@ -359,6 +370,19 @@ class MainWindow(QMainWindow):
         self.sidebar_menu.addAction(reset_action)
         self.page_actions: list[QAction] = []
 
+        self.theme_menu = QMenu("Theme", self)
+        group = QActionGroup(self)
+        group.setExclusive(True)
+        self.theme_actions: dict[str, QAction] = {}
+        for mode, text in (("dark", "Dark"), ("light", "Light"), ("system", "System (follow the OS)")):
+            action = QAction(text, self, checkable=True)
+            action.setChecked(mode == theme.MODE)
+            action.triggered.connect(lambda _c=False, m=mode: self.set_theme(m))
+            group.addAction(action)
+            self.theme_menu.addAction(action)
+            self.theme_actions[mode] = action
+        theme.notifier.changed.connect(self._on_theme_changed)
+
         server = self.server_controls
         server_menu = self.menuBar().addMenu("&Server")
         server_menu.addAction(server.start_action)
@@ -416,12 +440,49 @@ class MainWindow(QMainWindow):
             self.view_menu.addAction(action)
             self.page_actions.append(action)
         self.view_menu.addSeparator()
+        self.view_menu.addMenu(self.theme_menu)
         self.view_menu.addMenu(self.sidebar_menu)
         toolbar_action = self.server_controls.toolbar.toggleViewAction()
         toolbar_action.setText("Server toolbar")
         self.view_menu.addAction(toolbar_action)
         self.view_menu.addAction(self.status_dock.toggleViewAction())
         self.view_menu.addAction(self.log_dock.toggleViewAction())
+
+    def set_theme(self, mode: str) -> None:
+        """Switch to the dark, light or system theme now and remember it in the config.
+
+        Args:
+            mode: ``dark``, ``light`` or ``system``.
+        """
+        self.ctx.config.ui_theme = mode
+        try:
+            self.ctx.save_config()
+        except Exception as exc:  # still switch for this run
+            log.warning("could not save the theme", extra={"context": {"error": str(exc)}})
+        theme.set_mode(mode)
+        theme.apply_theme(QApplication.instance())
+        log.info("theme changed", extra={"context": {"theme": mode, "palette": theme.ACTIVE}})
+
+    def _on_theme_changed(self, _palette: str = "") -> None:
+        """Re-draw the colours that widgets set themselves (status texts, pills, tables)."""
+        self.theme_actions[theme.MODE].setChecked(True)
+        self.server_controls.refresh()
+        for widget in [*self.pages.values(), *(w for p in self.pages.values() for w in p.findChildren(QWidget))]:
+            refresh = getattr(type(widget), "refresh", None) or getattr(type(widget), "update_steps", None)
+            if refresh is None or not type(widget).__module__.startswith(("app.", "plugins.")):
+                continue
+            try:
+                refresh(widget)
+            except TypeError:
+                pass  # a refresh() that needs arguments
+            except Exception:
+                log.exception("restyling after a theme change failed",
+                              extra={"context": {"widget": type(widget).__name__}})
+        self._refresh_status_dock()
+        # Diagnostics lines carry their colour; redraw them so old lines stay readable.
+        self.log_console.clear()
+        for entry in self._log_entries:
+            self._append_log(entry, keep=False)
 
     def show_about(self) -> None:
         """Show Help > About."""
