@@ -23,12 +23,13 @@
     "database",
     "logs",
     "settings",
-    "example_queries"
+    "example_queries",
+    "power_supply"
   ],
   "start_page": "workflow",
 
   "_plugins": "Python modules with a register(registry) function (create one with tools/new_page.py).",
-  "plugins": ["plugins.example_queries"],
+  "plugins": ["plugins.example_queries", "plugins.power_supply"],
 
   "_menu_hooks": "Python modules whose @menu_option functions appear on the Operations Menu page (see plugins/example_menu.py), and DLL spec files (*.yaml / *.json) that turn DLL functions into menu options (see docs/guides/dll-hooks.md).",
   "menu_hooks": ["plugins.example_menu"],
